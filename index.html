@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>엄마와 계속되는 잠수네</title>
+<meta name="theme-color" content="#2e7d32">
+<meta name="description" content="세 아이의 독서·자기주도학습 포트폴리오">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="잠수네">
+<link rel="stylesheet" href="css/app.css">
+<script>/* 저장소를 쓸 수 없는 환경(일부 미리보기 창)에서도 앱이 멈추지 않도록 */
+try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); } catch (e) {
+  var m = {}; try { Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; } } }); } catch (e2) { }
+}</script>
+</head>
+<body>
+<div id="app">
+  <header id="kidtabs" class="noprint"></header>
+  <div id="subbar" class="noprint"><span id="pagetitle"></span><span id="savestat"></span></div>
+  <nav id="nav" class="noprint"></nav>
+  <main id="view"><div class="loading">불러오는 중…</div></main>
+</div>
+<div id="timer-pill" class="noprint" hidden></div>
+<noscript>이 앱은 자바스크립트가 필요해요.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

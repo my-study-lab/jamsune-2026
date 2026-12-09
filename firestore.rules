@@ -1,0 +1,73 @@
+rules_version = '2';
+// 엄마와 계속되는 잠수네 — Firestore 보안 규칙
+// 핵심: 로그인한 가족 구성원만, 허락된 아이의 기록만 읽고 쓸 수 있어요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function verified() { return request.auth.token.email_verified == true; }
+    function fam(fid) { return get(/databases/$(database)/documents/families/$(fid)).data; }
+    function isOwner(fid) { return signedIn() && request.auth.uid == fid; }
+    // 초대된 사람은 이메일 인증이 된 계정만 인정
+    function invited(fid) {
+      return signedIn() && request.auth.token.email != null && verified()
+        && fam(fid).access.keys().hasAny([myEmail()]);
+    }
+    function acc(fid) { return fam(fid).access[myEmail()]; }
+    function member(fid) { return isOwner(fid) || invited(fid); }
+    function isParent(fid) { return isOwner(fid) || (invited(fid) && acc(fid).role == 'parent'); }
+    function canRead(fid, kid) {
+      return isParent(fid) || (invited(fid) && (acc(fid).get('kid', '') == kid || acc(fid).get('canView', false) == true));
+    }
+    function canWrite(fid, kid) {
+      return isParent(fid) || (invited(fid) && (acc(fid).get('kid', '') == kid || acc(fid).get('canEdit', false) == true));
+    }
+
+    // 가족 정보(아이 이름, 계정 권한, 설정)
+    match /families/{fid} {
+      allow read: if member(fid);
+      // 가족 공간은 자기 계정 id로만 만들 수 있음
+      allow create: if isOwner(fid) && request.resource.data.ownerUid == request.auth.uid;
+      // 부모만 수정, 관리자(소유자)는 바꿀 수 없음
+      allow update: if isParent(fid) && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if false;
+
+      // 가족 공용 책 목록(8개 묶음)
+      match /books/{shard} {
+        allow read, write: if member(fid);
+      }
+
+      // 아이별 설정(학습 영역, 계획)
+      match /kids/{kid} {
+        allow read: if canRead(fid, kid);
+        allow write: if isParent(fid);
+
+        // 월별 기록(하루 포트폴리오 + 독서 기록)
+        match /months/{ym} {
+          allow read: if canRead(fid, kid);
+          allow write: if canWrite(fid, kid);
+        }
+        // 학습 사진 (1장 1MB 미만)
+        match /photos/{pid} {
+          allow read: if canRead(fid, kid);
+          allow create, update: if canWrite(fid, kid) && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+          allow delete: if canWrite(fid, kid);
+        }
+      }
+    }
+
+    // 초대장: 이메일로 가족을 찾기 위한 표지판
+    match /invites/{email} {
+      allow get: if signedIn() && email == myEmail();
+      allow create: if signedIn() && isParent(request.resource.data.fid);
+      allow update: if signedIn() && isParent(resource.data.fid) && isParent(request.resource.data.fid);
+      allow delete: if signedIn() && isParent(resource.data.fid);
+    }
+
+    // 그 밖의 모든 곳은 금지
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
