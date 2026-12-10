@@ -280,9 +280,17 @@ table.plan .wk input { width: 44px; padding: 2px; }
 .starsel button.on { color: #f2a900; }
 .starsel .clear { font-size: 12px; color: var(--dim); }
 .bookform .bf-cover { float: right; margin-left: 8px; }
-.scanbox { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 4 / 3; }
-.scanbox video { width: 100%; height: 100%; object-fit: cover; }
-.scanline { position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: #ff5252; box-shadow: 0 0 6px #ff5252; }
+.scanbox { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 10; max-height: 52vh; width: 100%; }
+.scanbox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 바코드 모양 안내 사각형(가로 80%, 세로 42%). scanner.js FRAME 과 같게 */
+.scanframe { position: absolute; left: 10%; right: 10%; top: 29%; height: 42%; border-radius: 6px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .45); pointer-events: none; }
+.scanframe i { position: absolute; width: 22px; height: 22px; border: 3px solid #fff; }
+.scanframe i:nth-child(1) { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 6px; }
+.scanframe i:nth-child(2) { right: -2px; top: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 6px; }
+.scanframe i:nth-child(3) { left: -2px; bottom: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 6px; }
+.scanframe i:nth-child(4) { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
+.scanline { position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: #ff5252; box-shadow: 0 0 6px #ff5252; }
+.scanbox .torch { position: absolute; right: 8px; bottom: 8px; background: rgba(255, 255, 255, .9); }
 
 /* ---------- 모달 ---------- */
 .modal-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 100; display: flex; align-items: flex-end; justify-content: center; }

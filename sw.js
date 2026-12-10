@@ -1,6 +1,6 @@
 // 앱 파일을 기기에 저장해 두어 빠르게 열리고, 인터넷이 끊겨도 열리게 해요.
 // 앱을 고친 뒤에는 아래 VERSION 숫자를 바꾸면 모든 기기에 '새 버전' 안내가 떠요.
-const VERSION = 'v1.1.1';
+const VERSION = 'v1.1.2';
 const CACHE = 'jamsune-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
