@@ -1,11 +1,13 @@
 import { S, settings } from '../state.js';
 import { ready, go } from '../app.js';
 import { esc, today, fmtDate, fmtMin, ymOf, daysInMonth, addDays } from '../util.js';
-import { dayStatus, shelf, rangeStats, bookOf } from '../model.js';
+import { dayStatus, shelf, rangeStats, bookOf, bookProgress } from '../model.js';
 import { todayTable, coverImg, kindLabel } from '../render.js';
 import { addSampleData } from '../data.js';
 import { openReadForm } from './record.js';
 
+const pctTag = id => { const p = bookProgress(S.months, S.books, id); return p.pct != null && !p.done ? ` · ${p.pct}%` : ''; };
+const pbar = id => { const p = bookProgress(S.months, S.books, id); return p.pct != null && !p.done ? `<span class="pbar"><i style="width:${p.pct}%"></i></span>` : ''; };
 export function mount(root) {
   const draw = () => {
     if (!ready()) { root.innerHTML = '<div class="loading">불러오는 중…</div>'; return; }
@@ -24,7 +26,7 @@ export function mount(root) {
         <p class="dim small">어떻게 보이는지 먼저 보고 싶다면 예시 데이터를 넣을 수 있어요. 예시 데이터에는 '예시' 표시가 붙고, 환경설정에서 한 번에 지울 수 있어요.</p>
         <button class="btn" id="sample">예시 데이터 넣어 보기</button></div>` : ''}
       ${reading.length ? `<div class="card"><div class="ch">이어 읽기 <span class="dim small">눌러서 바로 기록</span></div>
-        <div class="hscroll">${reading.map(s => `<button class="bk" data-book="${esc(s.bookId)}">${coverImg(s.book)}<span>${esc(s.book.title || '')}</span><small>${kindLabel(s.book)} · ${fmtMin(s.min)}</small></button>`).join('')}</div></div>` : ''}
+        <div class="hscroll">${reading.map(s => `<button class="bk" data-book="${esc(s.bookId)}">${coverImg(s.book)}<span>${esc(s.book.title || '')}</span><small>${kindLabel(s.book)} · ${fmtMin(s.min)}${pctTag(s.bookId)}</small>${pbar(s.bookId)}</button>`).join('')}</div></div>` : ''}
       <div class="card"><div class="ch">오늘 결과분석</div>${todayTable(t)}</div>
       <div class="card"><div class="ch">${Number(ym.slice(5))}월 요약</div>
         <div class="kpis">

@@ -11,4 +11,6 @@ export const CONFIG = {
     messagingSenderId: "620491506216",
     appId: "1:620491506216:web:29ddee4114a40e3e2aab1d",
   },
+  // (선택) 쪽수 자동 입력 중계 서버 주소. 앱 설정 화면에서 넣어도 돼요(그쪽이 우선).
+  bookServer: "",
 };

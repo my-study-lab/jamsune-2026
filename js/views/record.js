@@ -1,16 +1,20 @@
 // 책 기록하기: 바코드/ISBN/검색/내 책/직접 등록 → 독서 기록 입력
 import { S, settings, canEditKid } from '../state.js';
-import { ready, go, openModal, confirmBox } from '../app.js';
+import { ready, go, openModal, confirmBox, choiceBox } from '../app.js';
 import { esc, today, addDays, fmtDate, fmtMin, toast, compressImage } from '../util.js';
-import { readsOn, sortedAreas, areaInfo, allReads, shelf, bookOf, readRound, areaLabel } from '../model.js';
-import { saveRead, deleteRead, upsertBook } from '../data.js';
+import { readsOn, sortedAreas, areaInfo, allReads, shelf, bookOf, readRound, areaLabel, bookProgress } from '../model.js';
+import { saveRead, deleteRead, deleteReads, upsertBook } from '../data.js';
 import { coverImg, bookLine, kindLabel } from '../render.js';
-import { lookupIsbn, searchBooks, isIsbn, toIsbn13, cleanIsbn, bookIdFor, guessLang } from '../books.js';
+import { lookupIsbn, lookupPages, searchBooks, isIsbn, toIsbn13, cleanIsbn, bookIdFor, guessLang, PAGE_SRC } from '../books.js';
+import { CONFIG } from '../config.js';
+const bookServer = () => settings().bookServer || CONFIG.bookServer || '';
 import { scanIsbn } from '../scanner.js';
 import { startTimer, timerState, elapsedSec, resetTimer, setTimerStopHandler } from '../timer.js';
 
 let curDate = today();
 
+const pctTag = id => { const p = bookProgress(S.months, S.books, id); return p.pct != null && !p.done ? ` · ${p.pct}%` : ''; };
+const pbar = id => { const p = bookProgress(S.months, S.books, id); return p.pct != null && !p.done ? `<span class="pbar"><i style="width:${p.pct}%"></i></span>` : ''; };
 export function mount(root, params) {
   if (params.d) curDate = params.d;
   const draw = () => {
@@ -29,7 +33,7 @@ export function mount(root, params) {
           <button class="btn" data-add="timer">⏱ 타이머</button>
         </div>
       </div>
-      ${reading.length ? `<div class="card"><div class="ch">읽는 중인 책 <span class="dim small">눌러서 이어 기록</span></div><div class="hscroll">${reading.map(s => `<button class="bk" data-book="${esc(s.bookId)}">${coverImg(s.book)}<span>${esc(s.book.title)}</span><small>${kindLabel(s.book)}</small></button>`).join('')}</div></div>` : ''}
+      ${reading.length ? `<div class="card"><div class="ch">읽는 중인 책 <span class="dim small">눌러서 이어 기록</span></div><div class="hscroll">${reading.map(s => `<button class="bk" data-book="${esc(s.bookId)}">${coverImg(s.book)}<span>${esc(s.book.title)}</span><small>${kindLabel(s.book)}${pctTag(s.bookId)}</small>${pbar(s.bookId)}</button>`).join('')}</div></div>` : ''}
       <div class="card"><div class="ch">${fmtDate(curDate)} 독서·듣기 기록 <span class="dim small">${reads.length}건 · ${fmtMin(reads.reduce((s, r) => s + r.min, 0), '0분')}</span></div>
         ${reads.length ? `<ul class="rlist">${reads.map(r => `<li data-read="${r.id}">${coverImg(bookOf(S.books, r), 'cov sm')}<div><div class="dim small">${esc(areaLabel(areaInfo(S.kid, r.areaId)))}</div>${bookLine(r)}</div><span class="chev">›</span></li>`).join('')}</ul>`
           : '<div class="empty">이 날의 기록이 없어요. 위에서 책을 추가해 보세요.</div>'}
@@ -62,12 +66,26 @@ export function addFlow(kind, date = today()) {
 async function fromIsbn(isbn, date, modal) {
   isbn = toIsbn13(isbn);
   const id = 'i' + isbn;
-  if (S.books[id]) { modal?.close(); return openReadForm({ bookId: id, date }); }
+  if (S.books[id]) {
+    modal?.close();
+    // 이미 등록된 책: 저장된 정보를 그대로 쓰고, 쪽수만 비어 있으면 쪽수만 찾아서 채워요
+    if (!S.books[id].pages && !S.books[id].pagesChecked) {
+      lookupPages(isbn, bookServer()).then(p => {
+        if (p?.fail) return; // 서버 한도 초과·미설정이면 기록하지 않고 다음에 다시 시도
+        const patch = p ? { pages: p.pages, pagesSrc: p.pagesSrc } : { pagesChecked: today() };
+        S.books[id] = { ...S.books[id], ...patch };
+        upsertBook(id, patch).catch(() => { });
+        if (p) toast(`전체 쪽수 ${p.pages}쪽을 찾아서 채웠어요 (${PAGE_SRC[p.pagesSrc]}).`, 3000);
+      }).catch(() => { });
+    }
+    return openReadForm({ bookId: id, date });
+  }
   if (modal) modal.el.innerHTML = '<div class="loading">도서 정보를 찾는 중…</div>';
   let found = null;
-  try { found = await lookupIsbn(isbn, settings().kakaoKey); } catch { }
+  try { found = await lookupIsbn(isbn, settings().kakaoKey, bookServer()); } catch { }
   modal?.close();
   if (!found) toast('도서 정보를 찾지 못했어요. 직접 입력해 주세요.', 3000);
+  else if (found.serverFail && !found.pages) toast('지금은 쪽수 서버를 쓸 수 없어요(오늘 무료 한도 초과 또는 점검). 쪽수는 직접 적어 주세요.', 4000);
   openBookForm(found || { isbn, lang: guessLang({ isbn }) }, bid => openReadForm({ bookId: bid, date }));
 }
 
@@ -93,7 +111,7 @@ function isbnFlow(date) {
 }
 
 function searchFlow(date) {
-  const hasKakao = !!settings().kakaoKey;
+  const hasKakao = !!(settings().kakaoKey || bookServer());
   const m = openModal({ title: '책 검색', wide: true, body: `<div class="row gap"><input id="sr-q" placeholder="제목 또는 저자" autofocus><button class="btn primary" id="sr-go">검색</button></div>
     ${hasKakao ? '' : '<div class="note">한글책 검색을 더 잘 하려면 환경설정에서 카카오 키를 넣어 주세요. (지금은 Google 도서에서 찾아요)</div>'}
     <div id="sr-res" class="mt"></div><div class="row end mt"><button class="btn" id="sr-manual">찾는 책이 없어요 · 직접 등록</button></div>` });
@@ -105,7 +123,7 @@ function searchFlow(date) {
     const mine = local(q);
     res.innerHTML = (mine.length ? `<div class="ch small">우리 집 책</div><ul class="results">${mine.map(([id, b]) => `<li data-mine="${esc(id)}">${coverImg(b, 'cov sm')}<div><b>${esc(b.title)}</b><div class="dim small">${esc(b.author || '')} · ${kindLabel(b)}</div></div></li>`).join('')}</ul>` : '') + '<div class="loading">검색 중…</div>';
     let list = [];
-    try { list = await searchBooks(q, settings().kakaoKey); } catch { }
+    try { list = await searchBooks(q, settings().kakaoKey, bookServer()); } catch { }
     res.querySelector('.loading')?.remove();
     res.insertAdjacentHTML('beforeend', list.length ? `<div class="ch small">검색 결과</div><ul class="results">${list.map((b, i) => `<li data-i="${i}">${coverImg(b, 'cov sm')}<div><b>${esc(b.title)}</b><div class="dim small">${esc(b.author)} · ${esc(b.publisher)} ${b.isbn ? '· ' + b.isbn : ''}</div></div></li>`).join('')}</ul>` : '<div class="empty">검색 결과가 없어요. 직접 등록해 주세요.</div>');
     res.onclick = e => {
@@ -153,7 +171,7 @@ export function openBookForm(b = {}, onSaved, existingId = null) {
         <label>저자<input id="bf-author" value="${esc(b.author || '')}"></label>
         <label>출판사<input id="bf-pub" value="${esc(b.publisher || '')}"></label>
         <label>ISBN<input id="bf-isbn" inputmode="numeric" value="${esc(b.isbn || '')}"></label>
-        <label>전체 쪽수<input id="bf-pages" type="number" min="0" value="${b.pages || ''}"></label>
+        <label>전체 쪽수<input id="bf-pages" type="number" min="0" inputmode="numeric" value="${b.pages || ''}" placeholder="직접 입력"><small class="dim" id="bf-psrc">${b.pages && b.pagesSrc ? `${PAGE_SRC[b.pagesSrc] || ''}에서 가져옴 · 고칠 수 있어요` : (b.isbn && !b.pages ? (b.serverFail ? '쪽수 서버를 쓸 수 없어요 · 직접 적어 주세요' : '자동으로 찾지 못했어요 · 직접 적어 주세요') : '')}</small></label>
         <label>구분<select id="bf-lang"><option value="ko"${b.lang === 'ko' ? ' selected' : ''}>한글</option><option value="en"${b.lang === 'en' ? ' selected' : ''}>영어</option></select></label>
         <label>종류<select id="bf-kind"><option value="book">책</option><option value="audio"${b.kind === 'audio' ? ' selected' : ''}>오디오(흘려·집중듣기)</option><option value="video"${b.kind === 'video' ? ' selected' : ''}>영상</option></select></label>
         <label>레벨(선택)<input id="bf-level" value="${esc(b.level || '')}" placeholder="예: J3"></label>
@@ -175,7 +193,8 @@ export function openBookForm(b = {}, onSaved, existingId = null) {
     const title = $f('#bf-title').value.trim(); if (!title) return toast('제목을 입력해 주세요.');
     const isbnRaw = cleanIsbn($f('#bf-isbn').value);
     const isbn = isbnRaw && isIsbn(isbnRaw) ? toIsbn13(isbnRaw) : '';
-    const data = { title, author: $f('#bf-author').value.trim(), publisher: $f('#bf-pub').value.trim(), isbn, pages: Number($f('#bf-pages').value || 0),
+    const data = { title, author: $f('#bf-author').value.trim(), publisher: $f('#bf-pub').value.trim(), isbn, pages: Math.max(0, Math.round(Number($f('#bf-pages').value || 0))),
+      pagesSrc: Number($f('#bf-pages').value || 0) === Number(b.pages || 0) ? (b.pagesSrc || '') : 'manual',
       lang: $f('#bf-lang').value, kind: $f('#bf-kind').value, level: $f('#bf-level').value.trim(), series: $f('#bf-series').value.trim(), cover: $f('#bf-cover').value.trim() };
     const id = existingId || bookIdFor(data);
     $f('#bf-save').disabled = true;
@@ -223,6 +242,7 @@ export function openReadForm({ rec = null, bookId = null, date = null, min = 0 }
       <button class="btn small" id="rf-timer">⏱ 타이머</button></div>
     <div class="fl">읽은 쪽 <span class="dim small">범위 또는 쪽수 중 하나</span></div>
     <div class="row gap wrap"><input type="number" id="rf-from" min="0" value="${r.pFrom || ''}" placeholder="시작" class="w70">~<input type="number" id="rf-to" min="0" value="${r.pTo || ''}" placeholder="끝" class="w70">쪽 <span class="dim">또는</span> <input type="number" id="rf-pages" min="0" value="${r.pages || ''}" placeholder="쪽수" class="w70">쪽</div>
+    <div class="progress" id="rf-prog"></div>
     <div class="fl">상태</div>
     <div class="seg" id="rf-st"><button data-s="reading" class="${r.status !== 'done' ? 'on' : ''}">읽는 중</button><button data-s="done" class="${r.status === 'done' ? 'on' : ''}">완독</button></div>
     <div class="fl">별점</div>
@@ -238,7 +258,25 @@ export function openReadForm({ rec = null, bookId = null, date = null, min = 0 }
   const getMin = () => Number($f('#rf-h').value || 0) * 60 + Number($f('#rf-m').value || 0);
   const setMin = v => { v = Math.max(0, v); $f('#rf-h').value = Math.floor(v / 60) || ''; $f('#rf-m').value = v % 60 || ''; };
   m.el.querySelector('.quick').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; const q = Number(b.dataset.q); setMin(q ? getMin() + q : 0); };
-  $f('#rf-st').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; status = b.dataset.s; m.el.querySelectorAll('#rf-st button').forEach(x => x.classList.toggle('on', x === b)); };
+  let stTouched = editing;
+  const setStatus = v => { status = v; m.el.querySelectorAll('#rf-st button').forEach(x => x.classList.toggle('on', x.dataset.s === v)); };
+  $f('#rf-st').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; stTouched = true; setStatus(b.dataset.s); };
+  // 독서 진행률: 이 기록을 뺀 지금 회차 진행 + 이번에 읽은 쪽
+  const base = bookProgress(S.months, S.books, bid, { excludeId: rec?.id || null });
+  const baseRead = base.done ? 0 : base.read;
+  const drawProg = () => {
+    const total = Number(S.books[bid]?.pages || book.pages || 0);
+    const to = Number($f('#rf-to').value || 0), cnt = Number($f('#rf-pages').value || 0);
+    let cur = to > 0 ? Math.max(baseRead, to) : baseRead + cnt;
+    const el = $f('#rf-prog');
+    if (!total) { el.innerHTML = '<span class="dim small">전체 쪽수를 넣으면 진행률이 보여요 (책 정보 수정).</span>'; return; }
+    cur = Math.min(cur, total);
+    const pct = Math.round(cur / total * 100);
+    el.innerHTML = `<div class="pbar"><i style="width:${pct}%"></i></div><span class="small">읽은 쪽 <b>${cur}</b> / ${total}쪽 · 남은 쪽 <b>${total - cur}</b>쪽 · <b>${pct}%</b>${cur >= total ? ' · <b class="ok">끝까지 읽음</b>' : ''}</span>`;
+    if (!stTouched && (to > 0 || cnt > 0)) setStatus(cur >= total ? 'done' : 'reading');
+  };
+  ['#rf-from', '#rf-to', '#rf-pages'].forEach(id => $f(id).addEventListener('input', drawProg));
+  drawProg();
   $f('#rf-star').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; rating = Number(b.dataset.r); m.el.querySelectorAll('#rf-star [data-r]').forEach(x => x.classList.toggle('on', Number(x.dataset.r) <= rating && x.dataset.r !== '0')); };
   $f('#rf-timer').onclick = () => {
     if (timerState()) return toast('타이머가 이미 돌아가고 있어요. 화면 아래를 확인하세요.');
@@ -246,7 +284,19 @@ export function openReadForm({ rec = null, bookId = null, date = null, min = 0 }
   };
   $f('#rf-editbook').onclick = () => { m.close(); openBookForm(S.books[bid] || book, () => openReadForm({ rec, bookId: bid, date: d, min: getMin() }), bid); };
   $f('#rf-cancel').onclick = () => m.close();
-  if (editing) $f('#rf-del').onclick = async () => { if (await confirmBox('이 독서 기록을 삭제할까요? 포트폴리오와 통계에서도 함께 빠져요.', '삭제')) { await deleteRead(rec).catch(() => { }); m.close(); toast('삭제했어요.'); } };
+  if (editing) $f('#rf-del').onclick = async () => {
+    const others = allReads(S.months).filter(x => x.bookId === bid && x.id !== rec.id);
+    if (!others.length) {
+      if (await confirmBox('이 독서 기록을 삭제할까요? 포트폴리오와 통계에서도 함께 빠져요.', '삭제')) { await deleteRead(rec).catch(() => { }); m.close(); toast('삭제했어요.'); }
+      return;
+    }
+    const pick = await choiceBox(`이 책에는 다른 날 기록이 ${others.length}개 더 있어요.<br>이 기록만 지우면 남은 기록 때문에 책이 '읽는 중' 목록에 그대로 보여요.`,
+      [['one', '이 기록만 삭제'], ['all', `이 책 기록 모두 삭제 (${others.length + 1}개)`]]);
+    if (!pick) return;
+    if (pick === 'one') await deleteRead(rec).catch(() => { });
+    else await deleteReads([rec, ...others]).catch(() => { });
+    m.close(); toast('삭제했어요.');
+  };
   $f('#rf-save').onclick = async () => {
     const pFrom = Number($f('#rf-from').value || 0), pTo = Number($f('#rf-to').value || 0);
     if (pFrom && pTo && pTo < pFrom) return toast('끝 쪽이 시작 쪽보다 작아요.');

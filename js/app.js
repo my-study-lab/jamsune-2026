@@ -5,7 +5,7 @@ import { createFamily } from './data.js';
 import { $, esc, toast, today } from './util.js';
 import { CONFIG } from './config.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.1';
 
 const VIEWS = {
   home: { title: '홈', nav: '홈', load: () => import('./views/home.js') },
@@ -222,6 +222,12 @@ export function confirmBox(msg, okText = '확인') {
   return new Promise(res => {
     const m = openModal({ title: '확인', body: `<p>${msg}</p><div class="row end gap"><button class="btn" data-a="0">취소</button><button class="btn primary" data-a="1">${esc(okText)}</button></div>`, onClose: () => res(false) });
     m.el.onclick = e => { const b = e.target.closest('[data-a]'); if (b) { const v = b.dataset.a === '1'; m.root.remove(); document.body.classList.remove('modal-open'); res(v); } };
+  });
+}
+export function choiceBox(msg, options) {
+  return new Promise(res => {
+    const m = openModal({ title: '확인', body: `<p>${msg}</p><div class="col gap">${options.map(([v, t]) => `<button class="btn ${v === options[0][0] ? '' : 'danger'}" data-c="${esc(v)}">${esc(t)}</button>`).join('')}<button class="btn" data-c="">취소</button></div>`, onClose: () => res(null) });
+    m.el.onclick = e => { const b = e.target.closest('[data-c]'); if (b) { m.root.remove(); document.body.classList.remove('modal-open'); res(b.dataset.c || null); } };
   });
 }
 export function showPhoto(src) {

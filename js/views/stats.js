@@ -26,8 +26,6 @@ export function mount(root) {
     const s = rangeStats(S.kid, S.months, S.books, per.from, to < per.from ? per.from : to);
     const pp = per.prev ? periodOf(st.p, per.prev) : null;
     const ps = pp ? rangeStats(S.kid, S.months, S.books, pp.from, pp.to) : null;
-    const diff = (a, b) => { if (!ps) return ''; const d = a - b; return d ? `<small class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}${fmtHM(Math.abs(d))}</small>` : '<small class="dim">-</small>'; };
-    const nDiff = (a, b, u) => { if (!ps) return ''; const d = a - b; return d ? `<small class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}${u}</small>` : ''; };
 
     // 최근 12개월 변화
     const months = Array.from({ length: 12 }, (_, i) => addMonths(ymOf(today()), i - 11));
@@ -40,19 +38,7 @@ export function mount(root) {
     root.innerHTML = `<div class="card">
       <div class="seg" id="st-p">${[['day', '일간'], ['week', '주간'], ['month', '월간'], ['year', '연간'], ['all', '전체']].map(([k, v]) => `<button data-p="${k}" class="${st.p === k ? 'on' : ''}">${v}</button>`).join('')}</div>
       <div class="cal-h mt">${st.p !== 'all' ? '<button data-n="-1">‹</button>' : ''}<b>${per.label}</b>${st.p !== 'all' ? '<button data-n="1">›</button><button class="todaybtn" data-n="0">오늘</button>' : ''}</div>
-      ${ps ? `<div class="note center">▲▼ 는 이전 ${({ day: '날', week: '주', month: '달', year: '해' })[st.p]}과 비교한 값이에요.</div>` : ''}
-      <div class="kpis">
-        <div><small>전체</small><b>${fmtMin(s.all, '0분')}</b>${diff(s.all, ps?.all)}</div>
-        <div><small>영어</small><b>${fmtMin(s.en, '0분')}</b>${diff(s.en, ps?.en)}</div>
-        <div><small>영어 외</small><b>${fmtMin(s.etc, '0분')}</b>${diff(s.etc, ps?.etc)}</div>
-        <div><small>계획 달성률</small><b>${s.rate == null ? '-' : s.rate + '%'}</b></div>
       </div>
-      <div class="kpis">
-        <div><small>기록한 날</small><b>${s.recDays}일</b>${nDiff(s.recDays, ps?.recDays, '일')}</div>
-        <div><small>포트폴리오 완료</small><b>${s.doneDays}일</b><small>작성 중 ${s.draftDays}일</small></div>
-        <div><small>완독</small><b>${R.en.done + R.ko.done}권</b>${nDiff(R.en.done + R.ko.done, ps ? ps.reading.en.done + ps.reading.ko.done : 0, '권')}</div>
-        <div><small>독서 시간</small><b>${fmtMin(R.en.min + R.ko.min, '0분')}</b></div>
-      </div></div>
       <div class="card"><div class="ch">영역별 학습시간 <button class="btn tiny" data-t="areas">복사</button></div>
       <div class="tbl-wrap scroll-x"><table class="ana" data-copy="areas"><thead><tr><th>영역</th><th>학습시간</th><th>한 날</th><th>계획</th><th>달성률</th>${ps ? '<th>이전 기간</th>' : ''}</tr></thead><tbody>
         ${s.areas.map(a => `<tr><th>${esc(a.name)}</th><td>${fmtHM(a.total)}</td><td>${a.days || '-'}일</td><td>${fmtHM(a.plan)}</td><td class="rate">${gauge(a.rate)}</td>${ps ? `<td>${fmtHM(ps.areas.find(x => x.id === a.id)?.total || 0)}</td>` : ''}</tr>`).join('')}

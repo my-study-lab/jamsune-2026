@@ -95,6 +95,11 @@ export async function saveRead(rec, oldRec) {
   return id;
 }
 export async function deleteRead(r) { await S.store.merge(P.month(ymOf(r.date)), { reads: { [r.id]: DEL } }); }
+export async function deleteReads(list) {
+  const byMonth = {};
+  for (const r of list) (byMonth[ymOf(r.date)] ||= {})[r.id] = DEL;
+  await Promise.all(Object.entries(byMonth).map(([ym, reads]) => S.store.merge(P.month(ym), { reads })));
+}
 
 // ---------- 영역 / 계획 ----------
 export function saveArea(aId, fields) { return S.store.merge(P.kid(), { areas: { [aId]: fields } }); }

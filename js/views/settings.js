@@ -66,9 +66,12 @@ export function mount(root) {
         <label class="chk"><input type="checkbox" id="ac-edit">다른 형제 기록 수정 허용</label></div>
       <button class="btn small mt" id="ac-add">추가</button></details>` : ''}
 
-    ${parent ? `<details class="card"><summary class="ch">도서 검색 설정 (카카오 키)</summary>
+    ${parent ? `<details class="card"><summary class="ch">도서 검색 설정 (카카오 키 · 쪽수 서버)</summary>
       <div class="note">한글책 검색·바코드 조회 정확도를 높여요. 키는 앱 저장소가 아니라 가족 데이터베이스에만 저장돼요. 발급 방법은 안내서 7번을 보세요.</div>
-      <div class="row gap"><input id="kk" value="${esc(settings().kakaoKey || '')}" placeholder="카카오 REST API 키"><button class="btn small" id="kk-save">저장</button><button class="btn small" id="kk-test">시험</button></div></details>` : ''}
+      <div class="row gap"><input id="kk" value="${esc(settings().kakaoKey || '')}" placeholder="카카오 REST API 키"><button class="btn small" id="kk-save">저장</button><button class="btn small" id="kk-test">시험</button></div>
+      <div class="ch small mt">쪽수 자동 입력 서버 (국립중앙도서관)</div>
+      <div class="note">안내서 7-2번대로 만든 중계 서버 주소를 넣으면, 바코드를 찍을 때 국립중앙도서관에서 전체 쪽수를 가져와요. 인증키는 서버에만 있고 앱에는 주소만 저장돼요.</div>
+      <div class="row gap"><input id="bs" value="${esc(settings().bookServer || '')}" placeholder="https://jamsune-book.이름.workers.dev"><button class="btn small" id="bs-save">저장</button><button class="btn small" id="bs-test">시험</button></div></details>` : ''}
 
     <details class="card"><summary class="ch">데이터 백업·복원·내보내기</summary>
       <div class="row gap wrap"><button class="btn small" id="bk-full">전체 백업(사진 포함)</button><button class="btn small" id="bk-lite">전체 백업(사진 제외)</button>
@@ -193,6 +196,25 @@ export function mount(root) {
           const r = await fetch('https://dapi.kakao.com/v3/search/book?size=1&query=' + encodeURIComponent('어린왕자'), { headers: { Authorization: 'KakaoAK ' + key } });
           toast(r.ok ? '카카오 책 검색이 잘 돼요!' : `키가 맞지 않아요 (오류 ${r.status})`, 3000);
         } catch { toast('연결하지 못했어요. 인터넷을 확인해 주세요.'); }
+      };
+    }
+    // 쪽수 서버
+    if (q('#bs-save')) {
+      const clean = () => q('#bs').value.trim().replace(/\/+$/, '');
+      q('#bs-save').onclick = () => {
+        const v = clean(); if (v && !/^https:\/\/[^\s/]+/.test(v)) return toast('https:// 로 시작하는 주소를 넣어 주세요.');
+        S.store.merge(P.fam(), { settings: { bookServer: v } }); toast('저장했어요.');
+      };
+      q('#bs-test').onclick = async () => {
+        const v = clean(); if (!v) return toast('서버 주소를 먼저 입력해 주세요.');
+        try {
+          const r = await fetch(v + '/isbn?isbn=9788936434120');
+          if (r.status === 403) return toast('서버가 이 앱 주소를 허용하지 않아요. ALLOWED_ORIGINS를 확인해 주세요.', 4000);
+          const j = await r.json();
+          if (j.nlError === 'no-key') return toast('서버에 NL_KEY(국립중앙도서관 키)가 없어요.', 4000);
+          if (j.nlError) return toast('국립중앙도서관 연결 오류: ' + j.nlError, 4000);
+          toast(j.nl ? `잘 돼요! 「${j.nl.title}」 ${j.nl.pageText || '쪽수 정보 없음'}` : '서버는 연결됐지만 시험 책을 찾지 못했어요.', 4000);
+        } catch { toast('서버에 연결하지 못했어요. 주소를 확인해 주세요.', 3000); }
       };
     }
     // 백업

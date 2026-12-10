@@ -255,3 +255,20 @@ export function readRound(months, bookId, beforeDate) {
 }
 
 export { addDays };
+
+// 독서 진행률: 전체 쪽수 기준으로 지금 회차(마지막 완독 뒤)의 읽은 쪽·남은 쪽·%·완독 여부
+// 쪽 범위(pFrom~pTo)로 적은 기록이 있으면 가장 뒤 쪽(pTo)을, 없으면 쪽수 합계를 읽은 쪽으로 봐요.
+export function bookProgress(months, books, bookId, { excludeId = null } = {}) {
+  const book = books?.[bookId] || {};
+  const total = Number(book.pages || 0);
+  const recs = allReads(months).filter(r => r.bookId === bookId && r.id !== excludeId);
+  const last = recs[recs.length - 1];
+  if (last?.status === 'done') return { total, read: total, left: 0, pct: total ? 100 : null, done: true, recs: recs.length };
+  let i = recs.length - 1; while (i >= 0 && recs[i].status !== 'done') i--;
+  const round = recs.slice(i + 1);
+  const maxTo = Math.max(0, ...round.map(r => Number(r.pTo || 0)));
+  const sum = round.filter(r => !(r.pTo > 0)).reduce((s, r) => s + readPages(r), 0);
+  let read = maxTo || sum;
+  if (total) read = Math.min(read, total);
+  return { total, read, left: total ? Math.max(0, total - read) : null, pct: total ? Math.round(read / total * 100) : null, done: !!(total && read >= total), recs: recs.length };
+}

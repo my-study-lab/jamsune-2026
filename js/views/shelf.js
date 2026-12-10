@@ -2,7 +2,7 @@
 import { S } from '../state.js';
 import { ready, openModal } from '../app.js';
 import { esc, fmtMin, fmtDate, stars } from '../util.js';
-import { shelf, areaInfo, areaLabel, readPages } from '../model.js';
+import { shelf, areaInfo, areaLabel, readPages, bookProgress } from '../model.js';
 import { coverImg, kindLabel } from '../render.js';
 import { openReadForm, openBookForm } from './record.js';
 
@@ -50,11 +50,13 @@ export function mount(root) {
     q.oninput = () => { st.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { draw(); const n = root.querySelector('#sh-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
     root.querySelectorAll('[data-b]').forEach(b => b.onclick = () => detail(all.find(s => s.bookId === b.dataset.b)));
   }
+  const progHtml = p => p.total ? `<div class="progress mt"><div class="pbar"><i style="width:${p.pct}%"></i></div><span class="small">${p.done ? '완독' : '지금 회차'} · 읽은 쪽 <b>${p.read}</b> / ${p.total}쪽 · 남은 쪽 <b>${p.left}</b>쪽 · <b>${p.pct}%</b></span></div>` : '<div class="dim small mt">전체 쪽수를 넣으면 진행률이 보여요.</div>';
   function detail(s) {
     const b = s.book;
     const m = openModal({ title: '책 정보', wide: true, body: `<div class="readhead">${coverImg(b)}<div><b>${esc(b.title)}</b><div class="dim small">${esc(b.author || '')} ${b.publisher ? '· ' + esc(b.publisher) : ''}</div>
       <div class="small">${kindLabel(b)}${b.level ? ` · 레벨 ${esc(b.level)}` : ''}${b.series ? ` · ${esc(b.series)}` : ''}${b.pages ? ` · ${b.pages}쪽` : ''}${b.isbn ? ` · ISBN ${b.isbn}` : ''}</div></div></div>
       <div class="kpis"><div><small>누적 시간</small><b>${fmtMin(s.min, '0분')}</b></div><div><small>읽은 쪽</small><b>${s.pages}쪽</b></div><div><small>상태</small><b>${s.status === 'done' ? '완독' : '읽는 중'}</b></div><div><small>재독</small><b>${s.rereads}회</b></div></div>
+      ${progHtml(bookProgress(S.months, S.books, s.bookId))}
       <div class="small mt">시작일 ${s.first} · ${s.finished ? '완독일 ' + s.finished : '아직 완독 전'} ${s.rating ? ' · ' + stars(s.rating) : ''}</div>
       <div class="ch mt">독서 기록 ${s.recs.length}건</div>
       <ul class="rlist">${[...s.recs].reverse().map(r => `<li data-r="${r.id}"><div><b>${r.date}</b> · ${esc(areaLabel(areaInfo(S.kid, r.areaId)))} · ${fmtMin(r.min)}${readPages(r) ? ` · ${r.pFrom && r.pTo ? `${r.pFrom}~${r.pTo}쪽` : readPages(r) + '쪽'}` : ''}${r.status === 'done' ? ' · <span class="tag done">완독</span>' : ''}${r.memo ? `<div class="dim small">${esc(r.memo)}</div>` : ''}</div><span class="chev">›</span></li>`).join('')}</ul>

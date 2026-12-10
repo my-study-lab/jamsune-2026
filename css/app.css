@@ -325,3 +325,9 @@ body.demo #subbar { background: #f4f7ff; }
   .cov { width: 14mm; height: 20mm; }
 }
 [hidden] { display: none !important; }
+.col { display: flex; flex-direction: column; } .col.gap { gap: 8px; }
+.progress { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+.pbar { height: 6px; background: #e8efe8; border-radius: 3px; overflow: hidden; }
+.pbar > i { display: block; height: 100%; background: #2e7d32; border-radius: 3px; }
+.ok { color: #2e7d32; }
+.bk .pbar { height: 4px; width: 100%; margin-top: 2px; }
