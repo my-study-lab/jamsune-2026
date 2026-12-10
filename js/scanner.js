@@ -27,7 +27,7 @@ async function openCamera() {
   throw lastError || new Error('camera');
 }
 
-export async function scanIsbn(videoEl, onStatus, { onTorch } = {}) {
+export async function scanIsbn(videoEl, onStatus, { onTorch, onZoom } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('이 브라우저에서는 카메라를 쓸 수 없어요.');
   let stopped = false, stream = null, timer = null;
   const stop = () => {
@@ -47,6 +47,19 @@ export async function scanIsbn(videoEl, onStatus, { onTorch } = {}) {
       if (caps.torch && onTorch) {
         let on = false;
         onTorch(async () => { on = !on; try { await track.applyConstraints({ advanced: [{ torch: on }] }); } catch { on = !on; } return on; });
+      }
+      // 카메라 확대(지원 기기): 작은 바코드는 가까이 대면 초점이 안 맞아서, 조금 떨어져서 확대해 찍는 게 잘 읽혀요
+      let digital = 1; // 확대를 지원하지 않는 기기는 화면 가운데를 잘라 키워서 읽어요
+      if (onZoom) {
+        const z = caps.zoom;
+        const steps = z?.max > 1 ? [1, 2, 3].filter(v => v >= (z.min || 1) && v <= z.max) : [1, 2, 3];
+        let i = 0;
+        onZoom(async () => {
+          i = (i + 1) % steps.length; const v = steps[i];
+          if (z?.max > 1) { try { await track.applyConstraints({ advanced: [{ zoom: v }] }); } catch { } videoEl.style.transform = ''; }
+          else { digital = v; videoEl.style.transform = `scale(${v})`; }
+          return v;
+        });
       }
       videoEl.srcObject = stream; videoEl.setAttribute('playsinline', ''); videoEl.muted = true;
       try { await videoEl.play(); } catch (e) { if (e?.name !== 'AbortError') throw e; }
@@ -78,18 +91,20 @@ export async function scanIsbn(videoEl, onStatus, { onTorch } = {}) {
             const bw = videoEl.clientWidth || vw, bh = videoEl.clientHeight || vh;
             const scale = Math.max(bw / vw, bh / vh);
             const visW = bw / scale, visH = bh / scale;
-            const full = n++ % 4 === 3; // 가끔은 전체 화면도 읽기
-            const cw = full ? vw : visW * FRAME.w, ch = full ? vh : visH * FRAME.h;
+            // 차례로: 안내 사각형 → 가운데 작은 부분 2배 확대(작은 바코드용) → 전체 화면
+            const pass = n++ % 3;
+            const fw = FRAME.w / digital, fh = FRAME.h / digital;
+            const cw = pass === 2 ? vw : visW * (pass === 1 ? fw * 0.55 : fw), ch = pass === 2 ? vh : visH * (pass === 1 ? fh * 0.6 : fh);
             const sx = (vw - cw) / 2, sy = (vh - ch) / 2;
-            const k = Math.min(1, 1600 / cw);
+            const k = pass === 1 ? Math.min(2.5, 1400 / cw) : Math.min(1, 1600 / cw);
             canvas.width = Math.round(cw * k); canvas.height = Math.round(ch * k);
             ctx.drawImage(videoEl, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
             const hit = (await detect(canvas)).map(cleanIsbn).find(v => isIsbn(v) && /^97[89]/.test(v));
             if (hit) { stop(); resolve(hit); return; }
           } catch { }
         }
-        if (n === 60) onStatus?.('잘 안 되면: 책을 10~15cm 떨어뜨리고, 밝은 곳에서, 바코드가 흔들리지 않게 잡아 주세요');
-        timer = setTimeout(tick, 120);
+        if (n === 60) onStatus?.('작은 바코드는 너무 가까이 대지 말고 15cm쯤 떨어져서 🔍 확대를 눌러 보세요');
+        timer = setTimeout(tick, 90);
       };
       tick();
     } catch (e) {

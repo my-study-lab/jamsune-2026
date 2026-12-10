@@ -90,14 +90,15 @@ async function fromIsbn(isbn, date, modal) {
 }
 
 function scanFlow(date) {
-  const m = openModal({ title: '바코드 스캔', body: `<div class="scanbox"><video id="sc-v" muted playsinline></video><div class="scanframe"><i></i><i></i><i></i><i></i><div class="scanline"></div></div><button class="btn small torch" id="sc-torch" hidden>🔦 불 켜기</button></div>
+  const m = openModal({ title: '바코드 스캔', body: `<div class="scanbox"><video id="sc-v" muted playsinline></video><div class="scanframe"><i></i><i></i><i></i><i></i><div class="scanline"></div></div><div class="scanbtns"><button class="btn small" id="sc-zoom" hidden>🔍 확대 1배</button><button class="btn small" id="sc-torch" hidden>🔦 불 켜기</button></div></div>
     <div class="dim small center" id="sc-s">카메라를 여는 중…</div>
     <div class="row gap mt"><input id="sc-in" inputmode="numeric" placeholder="ISBN 직접 입력 (13자리)"><button class="btn" id="sc-go">찾기</button></div>`, onClose: () => ctl?.stop() });
   let ctl = null;
   const v = m.el.querySelector('#sc-v');
   m.el.querySelector('#sc-go').onclick = () => { const x = m.el.querySelector('#sc-in').value; if (!isIsbn(x)) return toast('ISBN 번호를 확인해 주세요.'); ctl?.stop(); fromIsbn(x, date, m); };
   const onTorch = toggle => { const b = m.el.querySelector('#sc-torch'); if (!b) return; b.hidden = false; b.onclick = async () => { const on = await toggle(); b.textContent = on ? '🔦 불 끄기' : '🔦 불 켜기'; }; };
-  scanIsbn(v, s => { const el = m.el.querySelector('#sc-s'); if (el) el.textContent = s; }, { onTorch }).then(c => {
+  const onZoom = next => { const b = m.el.querySelector('#sc-zoom'); if (!b) return; b.hidden = false; b.onclick = async () => { const v = await next(); b.textContent = `🔍 확대 ${v}배`; }; };
+  scanIsbn(v, s => { const el = m.el.querySelector('#sc-s'); if (el) el.textContent = s; }, { onTorch, onZoom }).then(c => {
     ctl = c;
     c.result.then(code => { navigator.vibrate?.(80); fromIsbn(code, date, m); }).catch(e => { const el = m.el.querySelector('#sc-s'); if (el) el.textContent = e.message; });
   }).catch(e => { const el = m.el.querySelector('#sc-s'); if (el) el.textContent = e.message; });
