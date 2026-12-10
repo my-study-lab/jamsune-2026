@@ -5,7 +5,7 @@ import { createFamily } from './data.js';
 import { $, esc, toast, today } from './util.js';
 import { CONFIG } from './config.js';
 
-export const VERSION = '1.1.2';
+export const VERSION = '1.1.3';
 
 const VIEWS = {
   home: { title: '홈', nav: '홈', load: () => import('./views/home.js') },

@@ -7,6 +7,26 @@ import { isIsbn, cleanIsbn } from './books.js';
 // 안내 사각형 크기(영상 대비 비율). CSS .scanframe 과 같게 유지
 export const FRAME = { w: 0.8, h: 0.42 };
 
+// 기기마다 받아 주는 카메라 설정이 달라서, 좋은 설정부터 차례로 시도해요
+const CAMERA_TRIES = [
+  { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+  { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+  { facingMode: { ideal: 'environment' } },
+  true,
+];
+let lastError = null;
+async function openCamera() {
+  lastError = null;
+  for (const video of CAMERA_TRIES) {
+    try { return await navigator.mediaDevices.getUserMedia({ video, audio: false }); }
+    catch (e) {
+      lastError = e;
+      if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw e; // 권한 거부는 다시 시도해도 같음
+    }
+  }
+  throw lastError || new Error('camera');
+}
+
 export async function scanIsbn(videoEl, onStatus, { onTorch } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('이 브라우저에서는 카메라를 쓸 수 없어요.');
   let stopped = false, stream = null, timer = null;
@@ -17,9 +37,7 @@ export async function scanIsbn(videoEl, onStatus, { onTorch } = {}) {
   };
   const result = new Promise(async (resolve, reject) => {
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
-      });
+      stream = await openCamera();
       if (stopped) return stop();
       const track = stream.getVideoTracks()[0];
       const caps = track.getCapabilities?.() || {};
@@ -31,7 +49,7 @@ export async function scanIsbn(videoEl, onStatus, { onTorch } = {}) {
         onTorch(async () => { on = !on; try { await track.applyConstraints({ advanced: [{ torch: on }] }); } catch { on = !on; } return on; });
       }
       videoEl.srcObject = stream; videoEl.setAttribute('playsinline', ''); videoEl.muted = true;
-      await videoEl.play();
+      try { await videoEl.play(); } catch (e) { if (e?.name !== 'AbortError') throw e; }
 
       // 읽는 도구 준비
       let detect;
@@ -76,7 +94,12 @@ export async function scanIsbn(videoEl, onStatus, { onTorch } = {}) {
       tick();
     } catch (e) {
       stop();
-      reject(new Error(e?.name === 'NotAllowedError' ? '카메라 사용이 허용되지 않았어요. 설정에서 카메라 권한을 켜거나 ISBN을 직접 입력해 주세요.' : '카메라를 열 수 없어요. ISBN을 직접 입력해 주세요.'));
+      const name = e?.name || '';
+      const msg = name === 'NotAllowedError' || name === 'SecurityError' ? '카메라 사용이 허용되지 않았어요. 브라우저 주소창 옆 자물쇠 › 권한에서 카메라를 허용하거나 ISBN을 직접 입력해 주세요.'
+        : name === 'NotReadableError' || name === 'AbortError' ? '다른 앱이나 탭이 카메라를 쓰고 있어요. 카메라 앱·다른 탭을 닫고 다시 눌러 주세요.'
+        : name === 'NotFoundError' || name === 'OverconstrainedError' ? '쓸 수 있는 카메라를 찾지 못했어요. ISBN을 직접 입력해 주세요.'
+        : '카메라를 열 수 없어요. ISBN을 직접 입력해 주세요.';
+      reject(new Error(msg + (name ? ` (${name})` : '')));
     }
   });
   return { result, stop };
