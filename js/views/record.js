@@ -240,7 +240,7 @@ export function openReadForm({ rec = null, bookId = null, date = null, min = 0 }
     </div>
     <div class="fl">시간</div>
     <div class="timebox"><input type="number" id="rf-h" min="0" max="23" value="${Math.floor((r.min || 0) / 60) || ''}" placeholder="0">시간 <input type="number" id="rf-m" min="0" max="59" value="${(r.min || 0) % 60 || ''}" placeholder="0">분
-      <span class="quick"><button data-q="5">+5분</button><button data-q="15">+15분</button><button data-q="30">+30분</button><button data-q="60">+1시간</button><button data-q="0">0</button></span>
+      <span class="quick"><button data-q="5">+5분</button><button data-q="15">+15분</button><button data-q="30">+30분</button><button data-q="60">+1시간</button><button data-q="0" class="fixbtn">정정</button></span>
       <button class="btn small" id="rf-timer">⏱ 타이머</button></div>
     <div class="fl">읽은 쪽 <span class="dim small">범위 또는 쪽수 중 하나</span></div>
     <div class="row gap wrap"><input type="number" id="rf-from" min="0" value="${r.pFrom || ''}" placeholder="시작" class="w70">~<input type="number" id="rf-to" min="0" value="${r.pTo || ''}" placeholder="끝" class="w70">쪽 <span class="dim">또는</span> <input type="number" id="rf-pages" min="0" value="${r.pages || ''}" placeholder="쪽수" class="w70">쪽</div>
@@ -259,7 +259,7 @@ export function openReadForm({ rec = null, bookId = null, date = null, min = 0 }
   let status = r.status || 'reading', rating = r.rating || 0;
   const getMin = () => Number($f('#rf-h').value || 0) * 60 + Number($f('#rf-m').value || 0);
   const setMin = v => { v = Math.max(0, v); $f('#rf-h').value = Math.floor(v / 60) || ''; $f('#rf-m').value = v % 60 || ''; };
-  m.el.querySelector('.quick').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; const q = Number(b.dataset.q); setMin(q ? getMin() + q : 0); };
+  m.el.querySelector('.quick').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; const q = Number(b.dataset.q); setMin(q ? getMin() + q : 0); if (!q) { $f('#rf-h').focus(); toast('시간을 0으로 되돌렸어요. 다시 눌러 쌓거나 직접 적어 주세요.'); } };
   let stTouched = editing;
   const setStatus = v => { status = v; m.el.querySelectorAll('#rf-st button').forEach(x => x.classList.toggle('on', x.dataset.s === v)); };
   $f('#rf-st').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; stTouched = true; setStatus(b.dataset.s); };

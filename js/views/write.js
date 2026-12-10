@@ -130,9 +130,10 @@ export function mount(root, params) {
     if (!canEditKid(S.kidId) && (q || ['skip', 'fix', 'photo', 'addbook', 'link', 'prev'].includes(act))) return toast('수정 권한이 없어요.');
     if (q) { const v = (entry.min || 0) + Number(q.dataset.q); saveEntry(date, aId, { min: v, skip: false }); return; }
     if (act === 'skip') { saveEntry(date, aId, { skip: !entry.skip }); return; }
-    if (act === 'fix') { // 정정: 입력칸에 적은 값으로 바꾸기
-      const [h] = minutesInputs(sec); h.focus(); h.select();
-      toast('시간·분 칸에 맞는 값을 적으면 바로 정정돼요. (책 기록 시간은 책 기록을 눌러 수정)', 3000); return;
+    if (act === 'fix') { // 정정: 직접 적은 시간을 0으로 되돌리고 다시 입력
+      saveEntry(date, aId, { min: 0 });
+      const [h] = minutesInputs(sec); h.value = ''; h.focus();
+      toast('시간을 0으로 되돌렸어요. 다시 눌러 쌓거나 직접 적어 주세요. (책 기록 시간은 책 기록을 눌러 수정)', 3000); return;
     }
     if (act === 'copy') { const c = areaCopy(date, aId); copyRich(c.html, c.text); return; }
     if (act === 'prev') {
